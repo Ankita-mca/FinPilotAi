@@ -2,12 +2,13 @@ import { useState, useEffect } from 'react'
 import {
   Building2, Users, FileText, CheckCircle2, BellRing,
   ArrowLeft, Copy, Check, Clock, ShieldCheck, ShieldAlert,
-  Server, Calendar, MapPin, Globe, CreditCard
+  Server, Calendar, MapPin, Globe, CreditCard, Edit, AlertCircle, Phone, Home
 } from 'lucide-react'
 import AdminBreadcrumb from '../components/AdminBreadcrumb'
 import AdminStatCard from '../components/AdminStatCard'
 import StatusBadge from '../components/StatusBadge'
 import AdminButton from '../components/AdminButton'
+import AdminModal from '../components/AdminModal'
 import { adminApi } from '../services/adminApi'
 import type { OrganizationRecord } from '../types/admin.types'
 
@@ -20,6 +21,68 @@ export default function OrganizationDetail({ id, onBack }: OrganizationDetailPro
   const [org, setOrg] = useState<OrganizationRecord | null>(null)
   const [loading, setLoading] = useState(true)
   const [copiedId, setCopiedId] = useState(false)
+
+  // Edit organization modal state
+  const [editModalOpen, setEditModalOpen] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveSuccessMsg, setSaveSuccessMsg] = useState<string | null>(null)
+  const [saveErrorMsg, setSaveErrorMsg] = useState<string | null>(null)
+
+  const [formName, setFormName] = useState('')
+  const [formLegalName, setFormLegalName] = useState('')
+  const [formBusinessEmail, setFormBusinessEmail] = useState('')
+  const [formContactPhone, setFormContactPhone] = useState('')
+  const [formState, setFormState] = useState('')
+  const [formCurrency, setFormCurrency] = useState('INR')
+  const [formTimezone, setFormTimezone] = useState('Asia/Kolkata')
+  const [formBillingAddress, setFormBillingAddress] = useState('')
+
+  const handleOpenEdit = () => {
+    if (!org) return
+    setFormName(org.name || '')
+    setFormLegalName(org.legalName || '')
+    setFormBusinessEmail(org.businessEmail || org.ownerEmail || '')
+    setFormContactPhone(org.contactPhone || '')
+    setFormState(org.state || '')
+    setFormCurrency(org.currency || 'INR')
+    setFormTimezone(org.timezone || 'Asia/Kolkata')
+    setFormBillingAddress(org.billingAddress || '')
+    setSaveErrorMsg(null)
+    setEditModalOpen(true)
+  }
+
+  const handleSaveEdit = async (e?: React.FormEvent) => {
+    if (e && e.preventDefault) e.preventDefault()
+    if (!org) return
+    if (!formName.trim()) {
+      setSaveErrorMsg('Organization name is required.')
+      return
+    }
+
+    setIsSaving(true)
+    setSaveErrorMsg(null)
+    try {
+      await adminApi.updateOrganization(org.id, {
+        name: formName.trim(),
+        legal_name: formLegalName.trim(),
+        business_email: formBusinessEmail.trim(),
+        contact_phone: formContactPhone.trim(),
+        state: formState.trim(),
+        default_currency: formCurrency.trim(),
+        timezone: formTimezone.trim(),
+        billing_address: formBillingAddress.trim(),
+      })
+      const updated = await adminApi.getOrganizationDetail(org.id)
+      setOrg(updated)
+      setEditModalOpen(false)
+      setSaveSuccessMsg(`Organization "${formName.trim()}" updated successfully.`)
+      setTimeout(() => setSaveSuccessMsg(null), 5000)
+    } catch (err: any) {
+      setSaveErrorMsg(err?.message || 'Failed to update organization profile.')
+    } finally {
+      setIsSaving(false)
+    }
+  }
 
   useEffect(() => {
     const loadDetail = async () => {
@@ -105,7 +168,16 @@ export default function OrganizationDetail({ id, onBack }: OrganizationDetailPro
           </div>
         </div>
 
-        <div className="admin-detail-header-right">
+        <div className="admin-detail-header-right" style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <AdminButton
+            variant="primary"
+            size="md"
+            icon={<Edit size={14} />}
+            onClick={handleOpenEdit}
+            tooltip="Edit organization profile & business settings"
+          >
+            Edit Organization
+          </AdminButton>
           <AdminButton
             variant="outline"
             size="md"
@@ -117,6 +189,14 @@ export default function OrganizationDetail({ id, onBack }: OrganizationDetailPro
           </AdminButton>
         </div>
       </div>
+
+      {/* Success / Error Alerts */}
+      {saveSuccessMsg && (
+        <div className="admin-alert admin-alert-info" style={{ marginBottom: '1rem' }}>
+          <CheckCircle2 size={16} className="text-success" />
+          <span>{saveSuccessMsg}</span>
+        </div>
+      )}
 
       {/* Security Data Boundary Notice */}
       <div className="admin-privacy-banner">
@@ -366,6 +446,136 @@ export default function OrganizationDetail({ id, onBack }: OrganizationDetailPro
           )}
         </div>
       </section>
+
+      {/* Edit Organization Modal */}
+      {editModalOpen && (
+        <AdminModal
+          isOpen={true}
+          onClose={() => setEditModalOpen(false)}
+          title={`Edit Organization — ${org.name}`}
+          subtitle="Update registered tenant parameters, business contact, and regional preferences."
+          confirmLabel="Save Changes"
+          onConfirm={() => handleSaveEdit()}
+          loading={isSaving}
+          maxWidth="640px"
+        >
+          <form onSubmit={handleSaveEdit} className="admin-modal-form">
+            {saveErrorMsg && (
+              <div className="admin-alert admin-alert-danger" style={{ marginBottom: '1rem' }}>
+                <AlertCircle size={15} />
+                <span>{saveErrorMsg}</span>
+              </div>
+            )}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+              <div className="admin-form-group">
+                <label className="admin-form-label">
+                  Organization Display Name <span style={{ color: '#ef4444' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  placeholder="e.g. Acme Industries Pvt Ltd"
+                  className="admin-form-input"
+                />
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">Legal Registered Name</label>
+                <input
+                  type="text"
+                  value={formLegalName}
+                  onChange={(e) => setFormLegalName(e.target.value)}
+                  placeholder="e.g. Acme Industries Private Limited"
+                  className="admin-form-input"
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+              <div className="admin-form-group">
+                <label className="admin-form-label">Business Billing Email</label>
+                <input
+                  type="email"
+                  value={formBusinessEmail}
+                  onChange={(e) => setFormBusinessEmail(e.target.value)}
+                  placeholder="billing@company.com"
+                  className="admin-form-input"
+                />
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">Contact Phone</label>
+                <input
+                  type="text"
+                  value={formContactPhone}
+                  onChange={(e) => setFormContactPhone(e.target.value)}
+                  placeholder="+91 98765 43210"
+                  className="admin-form-input"
+                />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+              <div className="admin-form-group">
+                <label className="admin-form-label">Place of Supply (GST)</label>
+                <input
+                  type="text"
+                  value={formState}
+                  onChange={(e) => setFormState(e.target.value)}
+                  placeholder="e.g. 27 or 07"
+                  className="admin-form-input"
+                />
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">Default Currency</label>
+                <select
+                  value={formCurrency}
+                  onChange={(e) => setFormCurrency(e.target.value)}
+                  className="admin-form-input"
+                >
+                  <option value="INR">INR (₹)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                  <option value="AED">AED (د.إ)</option>
+                </select>
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">Timezone</label>
+                <select
+                  value={formTimezone}
+                  onChange={(e) => setFormTimezone(e.target.value)}
+                  className="admin-form-input"
+                >
+                  <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                  <option value="UTC">UTC</option>
+                  <option value="America/New_York">America/New_York (EST)</option>
+                  <option value="Europe/London">Europe/London (GMT)</option>
+                  <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                  <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="admin-form-group">
+              <label className="admin-form-label">Registered Billing Address</label>
+              <textarea
+                rows={2}
+                value={formBillingAddress}
+                onChange={(e) => setFormBillingAddress(e.target.value)}
+                placeholder="Full registered office address..."
+                className="admin-form-input"
+                style={{ resize: 'vertical' }}
+              />
+            </div>
+          </form>
+        </AdminModal>
+      )}
     </div>
   )
 }

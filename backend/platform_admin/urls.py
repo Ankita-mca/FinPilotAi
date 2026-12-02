@@ -8,11 +8,15 @@ from .views import (
     org_suspend,
     org_ai_toggle,
     user_list,
+    user_toggle_status,
+    user_update,
     subscription_list,
     plan_list,
     audit_log_admin,
     ai_monitoring,
     reminders_overview,
+    reminder_toggle_auto,
+    reminder_toggle_org,
     usage_overview,
 )
 
@@ -32,6 +36,8 @@ urlpatterns = [
 
     # Users
     path("admin/users/", user_list),
+    path("admin/users/<int:user_id>/", user_update),
+    path("admin/users/<int:user_id>/toggle-status/", user_toggle_status),
 
     # Subscriptions & Plans
     path("admin/subscriptions/", subscription_list),
@@ -45,6 +51,8 @@ urlpatterns = [
 
     # Reminders
     path("admin/reminders/", reminders_overview),
+    path("admin/reminders/toggle-auto/", reminder_toggle_auto),
+    path("admin/reminders/orgs/<uuid:org_id>/toggle/", reminder_toggle_org),
 
     # Usage
     path("admin/usage/", usage_overview),

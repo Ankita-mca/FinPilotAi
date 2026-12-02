@@ -566,7 +566,12 @@ def ai_monitoring(request):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated, IsStaffPermission])
 def reminders_overview(request):
-    all_jobs = ReminderJob.objects.select_related("organization", "policy", "customer", "invoice")
+    all_jobs = (
+        ReminderJob.objects
+        .select_related("organization", "policy", "customer", "invoice", "schedule", "step", "step__template")
+        .prefetch_related("message_logs")
+        .order_by("-scheduled_date", "-created_at")
+    )
 
     # Org filter
     org_id = request.query_params.get("org_id")
@@ -584,6 +589,13 @@ def reminders_overview(request):
         failed=Count("id", filter=Q(status=ReminderJob.Status.FAILED)),
     )
 
+    total_jobs = stats_agg["total"] or 0
+    dispatched_count = stats_agg["dispatched"] or 0
+    scheduled_count = stats_agg["scheduled"] or 0
+    pending_count = (stats_agg["proposed"] or 0) + (stats_agg["approved"] or 0)
+    failed_count = (stats_agg["failed"] or 0) + (stats_agg["blocked"] or 0)
+    blocked_count = stats_agg["blocked"] or 0
+
     # Per-org breakdown
     per_org = (
         all_jobs
@@ -598,18 +610,65 @@ def reminders_overview(request):
     )
 
     # Recent jobs
-    recent = all_jobs.order_by("-created_at")[:30]
+    limit = 100 if org_id else 60
+    recent = all_jobs[:limit]
+
+    recent_jobs_list = []
+    for j in recent:
+        ch = "email"
+        if getattr(j, "policy", None) and getattr(j.policy, "channel", None):
+            ch = j.policy.channel
+        elif getattr(j, "step", None) and getattr(j.step, "template", None) and getattr(j.step.template, "channel", None):
+            ch = j.step.template.channel
+
+        cust_email = j.customer.email if (j.customer and j.customer.email) else ""
+        cust_phone = getattr(j.customer, "phone", "") or ""
+        recipient = cust_email or cust_phone or (j.customer.name if j.customer else "Recipient")
+
+        fail_reason = getattr(j, "block_reason", "") or ""
+        if not fail_reason and j.status in [ReminderJob.Status.FAILED, ReminderJob.Status.BLOCKED]:
+            ml = j.message_logs.first() if hasattr(j, "message_logs") else None
+            if ml:
+                fail_reason = ml.error_detail or ml.error_code or "Delivery Failed"
+
+        sent_date = j.dispatched_at.isoformat() if j.dispatched_at else None
+
+        recent_jobs_list.append({
+            "id": str(j.id),
+            "orgId": str(j.organization.id) if j.organization else "",
+            "orgName": j.organization.name if j.organization else "Unknown Org",
+            "customerName": j.customer.name if j.customer else "Unknown Customer",
+            "customerEmail": cust_email,
+            "customerPhone": cust_phone,
+            "recipient": recipient,
+            "invoiceNumber": j.invoice.invoice_number if j.invoice else "",
+            "channel": ch.capitalize(),
+            "status": j.status,
+            "tone": j.step.tone.capitalize() if (getattr(j, "step", None) and getattr(j.step, "tone", None)) else "",
+            "scheduledDate": j.scheduled_date.isoformat() if j.scheduled_date else "",
+            "dispatchedAt": sent_date,
+            "sentDate": sent_date,
+            "failureReason": fail_reason or None,
+            "createdAt": j.created_at.isoformat() if j.created_at else "",
+        })
 
     return Response({
+        "totalJobs": total_jobs,
+        "sentCount": dispatched_count,
+        "failedCount": failed_count,
+        "pendingCount": pending_count,
+        "scheduledCount": scheduled_count,
+        "blockedCount": blocked_count,
+        "automaticRemindersActive": True,
         "stats": {
-            "total": stats_agg["total"] or 0,
+            "total": total_jobs,
             "proposed": stats_agg["proposed"] or 0,
             "approved": stats_agg["approved"] or 0,
-            "scheduled": stats_agg["scheduled"] or 0,
-            "dispatched": stats_agg["dispatched"] or 0,
-            "blocked": stats_agg["blocked"] or 0,
+            "scheduled": scheduled_count,
+            "dispatched": dispatched_count,
+            "blocked": blocked_count,
             "rejected": stats_agg["rejected"] or 0,
-            "failed": stats_agg["failed"] or 0,
+            "failed": failed_count,
         },
         "perOrg": [
             {
@@ -622,20 +681,7 @@ def reminders_overview(request):
             }
             for r in per_org
         ],
-        "recentJobs": [
-            {
-                "id": str(j.id),
-                "orgName": j.organization.name,
-                "customerName": j.customer.name,
-                "invoiceNumber": j.invoice.invoice_number,
-                "channel": j.policy.channel,
-                "status": j.status,
-                "scheduledDate": j.scheduled_date.isoformat(),
-                "dispatchedAt": j.dispatched_at.isoformat() if j.dispatched_at else None,
-                "createdAt": j.created_at.isoformat(),
-            }
-            for j in recent
-        ],
+        "recentJobs": recent_jobs_list,
     })
 
 

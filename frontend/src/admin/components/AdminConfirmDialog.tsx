@@ -70,6 +70,9 @@ export default function AdminConfirmDialog({
       title={title}
       isDanger={isDanger}
       loading={loading}
+      onConfirm={handleConfirm}
+      confirmLabel={confirmLabel || (isDanger ? 'Confirm Action' : 'Save Changes')}
+      cancelLabel={cancelLabel}
     >
       <div className="admin-confirm-dialog-content">
         {/* Explanation */}
@@ -152,34 +155,6 @@ export default function AdminConfirmDialog({
             <span>{warningNote}</span>
           </div>
         )}
-
-        {/* Action Buttons in Modal Footer */}
-        <div
-          className="admin-confirm-footer"
-          style={{
-            display: 'flex',
-            justifyContent: 'flex-end',
-            gap: '0.65rem',
-            marginTop: '1.25rem',
-            paddingTop: '0.85rem',
-            borderTop: '1px solid #e2e8f0',
-          }}
-        >
-          <AdminButton
-            variant="secondary"
-            onClick={onClose}
-            disabled={loading}
-          >
-            {cancelLabel}
-          </AdminButton>
-          <AdminButton
-            variant={isDanger ? 'danger' : 'primary'}
-            onClick={handleConfirm}
-            loading={loading}
-          >
-            {confirmLabel || (isDanger ? 'Confirm Action' : 'Save Changes')}
-          </AdminButton>
-        </div>
       </div>
     </AdminModal>
   )

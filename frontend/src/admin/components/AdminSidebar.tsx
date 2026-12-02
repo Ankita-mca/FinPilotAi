@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import {
-  LayoutDashboard, Building2, Users, CreditCard, BarChart3,
+  LayoutDashboard, Building2, Users, CreditCard,
   Bot, BellRing, Server, ScrollText, Bell, Settings, ShieldCheck,
   Lock, Layers, UserCog, ChevronLeft, ChevronRight, X, ExternalLink
 } from 'lucide-react'
@@ -54,9 +54,8 @@ export default function AdminSidebar({
       title: 'MANAGEMENT',
       items: [
         { id: 'organizations', label: 'Organizations', icon: <Building2 size={18} />, path: '/admin/organizations' },
-        { id: 'users', label: 'Customers', icon: <Users size={18} />, path: '/admin/users' },
-        { id: 'subscriptions', label: 'Subscriptions', icon: <CreditCard size={18} />, path: '/admin/subscriptions' },
-        { id: 'usage', label: 'Usage', icon: <BarChart3 size={18} />, path: '/admin/usage' },
+        { id: 'users', label: 'Users', icon: <Users size={18} />, path: '/admin/users' },
+        // { id: 'subscriptions', label: 'Subscriptions', icon: <CreditCard size={18} />, path: '/admin/subscriptions' },
       ],
     },
     {
@@ -64,7 +63,7 @@ export default function AdminSidebar({
       items: [
         { id: 'ai-monitoring', label: 'AI Monitoring', icon: <Bot size={18} />, path: '/admin/ai-monitoring' },
         { id: 'reminders', label: 'Reminders', icon: <BellRing size={18} />, path: '/admin/reminders' },
-        { id: 'operations', label: 'Operations', icon: <Server size={18} />, path: '/admin/operations' },
+        // { id: 'operations', label: 'Operations', icon: <Server size={18} />, path: '/admin/operations' },
         { id: 'audit-logs', label: 'Audit Logs', icon: <ScrollText size={18} />, path: '/admin/audit-logs' },
       ],
     },
@@ -73,16 +72,17 @@ export default function AdminSidebar({
       items: [
         { id: 'notifications', label: 'Notifications', icon: <Bell size={18} />, path: '/admin/notifications' },
         { id: 'settings', label: 'Settings', icon: <Settings size={18} />, path: '/admin/settings' },
-        { id: 'support-access', label: 'Support Access', icon: <ShieldCheck size={18} />, path: '/admin/support-access' },
+        // { id: 'support-access', label: 'Support Access', icon: <ShieldCheck size={18} />, path: '/admin/support-access' },
       ],
     },
-    {
-      title: 'SUPER ADMIN RESTRICTED',
-      items: [
-        { id: 'plans', label: 'Plans', icon: <Layers size={18} />, path: '/admin/plans', restricted: !isSuperAdmin },
-        { id: 'staff', label: 'Staff Management', icon: <UserCog size={18} />, path: '/admin/staff', restricted: !isSuperAdmin },
-      ],
-    },
+    // Temporarily commented out: Super Admin Restricted section (Staff Management)
+    // {
+    //   title: 'SUPER ADMIN RESTRICTED',
+    //   items: [
+    //     // { id: 'plans', label: 'Plans', icon: <Layers size={18} />, path: '/admin/plans', restricted: !isSuperAdmin },
+    //     { id: 'staff', label: 'Staff Management', icon: <UserCog size={18} />, path: '/admin/staff', restricted: !isSuperAdmin },
+    //   ],
+    // },
   ]
 
   const handleItemClick = (item: NavItem) => {

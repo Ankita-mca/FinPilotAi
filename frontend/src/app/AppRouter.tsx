@@ -7,16 +7,16 @@ import Dashboard from '../admin/pages/Dashboard'
 import Organizations from '../admin/pages/Organizations'
 import OrganizationDetail from '../admin/pages/OrganizationDetail'
 import Users from '../admin/pages/Users'
-import Subscriptions from '../admin/pages/Subscriptions'
+// import Subscriptions from '../admin/pages/Subscriptions' // Preserved for future re-enabling
 import Usage from '../admin/pages/Usage'
 import AIMonitoring from '../admin/pages/AIMonitoring'
 import Reminders from '../admin/pages/Reminders'
-import Operations from '../admin/pages/Operations'
+// import Operations from '../admin/pages/Operations' // Preserved for future re-enabling
 import AuditLogs from '../admin/pages/AuditLogs'
 import Notifications from '../admin/pages/Notifications'
 import Settings from '../admin/pages/Settings'
 import SupportAccess from '../admin/pages/SupportAccess'
-import Plans from '../admin/pages/Plans'
+// import Plans from '../admin/pages/Plans' // Preserved for future re-enabling
 import StaffRoles from '../admin/pages/StaffRoles'
 import AdminLayout from '../admin/layouts/AdminLayout'
 import type { AdminRole } from '../admin/types/admin.types'
@@ -161,7 +161,7 @@ function AdminPortal() {
     )
   }
 
-  // Management: Customers
+  // Management: Users
   if (pathname === '/admin/users') {
     return requireAuth(
       <AdminLayout
@@ -169,39 +169,39 @@ function AdminPortal() {
         currentPath="/admin/users"
         onNavigate={navigate}
         onLogout={handleLogout}
-        title="Customers Management"
+        title="Users Management"
       >
         <Users />
       </AdminLayout>
     )
   }
 
-  // Management: Subscriptions
+  // Management: Subscriptions (temporarily hidden from UI, fallback to Dashboard)
   if (pathname === '/admin/subscriptions') {
     return requireAuth(
       <AdminLayout
         user={adminUser!}
-        currentPath="/admin/subscriptions"
+        currentPath="/admin/dashboard"
         onNavigate={navigate}
         onLogout={handleLogout}
-        title="Subscriptions"
+        title="Admin Control Center"
       >
-        <Subscriptions />
+        <Dashboard user={adminUser!} onNavigate={navigate} />
       </AdminLayout>
     )
   }
 
-  // Management: Usage
+  // Management: Usage (temporarily removed from UI, fallback to Dashboard)
   if (pathname === '/admin/usage') {
     return requireAuth(
       <AdminLayout
         user={adminUser!}
-        currentPath="/admin/usage"
+        currentPath="/admin/dashboard"
         onNavigate={navigate}
         onLogout={handleLogout}
-        title="Platform Usage"
+        title="Admin Control Center"
       >
-        <Usage />
+        <Dashboard user={adminUser!} onNavigate={navigate} />
       </AdminLayout>
     )
   }
@@ -236,17 +236,17 @@ function AdminPortal() {
     )
   }
 
-  // Monitoring: Operations
+  // Monitoring: Operations (temporarily hidden from UI, fallback to Dashboard)
   if (pathname === '/admin/operations') {
     return requireAuth(
       <AdminLayout
         user={adminUser!}
-        currentPath="/admin/operations"
+        currentPath="/admin/dashboard"
         onNavigate={navigate}
         onLogout={handleLogout}
-        title="Background Operations"
+        title="Admin Control Center"
       >
-        <Operations />
+        <Dashboard user={adminUser!} onNavigate={navigate} />
       </AdminLayout>
     )
   }
@@ -311,21 +311,17 @@ function AdminPortal() {
     )
   }
 
-  // Super Admin Restricted: Plans
+  // Super Admin Restricted: Plans (temporarily hidden from UI, fallback to Dashboard)
   if (pathname === '/admin/plans') {
-    if (adminUser && adminUser.role !== 'super_admin') {
-      navigate('/admin/dashboard')
-    }
     return requireAuth(
       <AdminLayout
         user={adminUser!}
-        currentPath="/admin/plans"
+        currentPath="/admin/dashboard"
         onNavigate={navigate}
         onLogout={handleLogout}
-        title="Subscription Plans"
-        breadcrumb="Control / Plans"
+        title="Admin Control Center"
       >
-        <Plans user={adminUser!} />
+        <Dashboard user={adminUser!} onNavigate={navigate} />
       </AdminLayout>
     )
   }

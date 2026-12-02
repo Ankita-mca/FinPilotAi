@@ -4,7 +4,7 @@ import {
   Clock, ShieldAlert, Sparkles, TrendingUp, AlertCircle,
   CheckCircle2, ArrowRight, ArrowUpRight, ArrowDownRight,
   ChevronRight, RefreshCw, Layers, ShieldCheck, Activity,
-  Server, BellRing, ScrollText, BarChart3, Bot, ExternalLink,
+  Server, BellRing, ScrollText, Bot, ExternalLink,
   Info, Cpu, Calendar
 } from 'lucide-react'
 import {
@@ -192,6 +192,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 Tenant billing status, active contracts, and trial conversion health
               </p>
             </div>
+            {/* Subscriptions button temporarily hidden
             <AdminButton
               variant="ghost"
               size="sm"
@@ -202,6 +203,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             >
               View Subscriptions
             </AdminButton>
+            */}
           </div>
 
           {/* Counts & Status Metrics */}
@@ -484,6 +486,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
                 Background pipelines, automated reminders, and platform system integrity
               </p>
             </div>
+            {/* Temporarily hidden Operations button
             <AdminButton
               variant="ghost"
               size="sm"
@@ -494,6 +497,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             >
               Review Operations
             </AdminButton>
+            */}
           </div>
 
           {/* Operational Health Items List */}
@@ -542,6 +546,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           </div>
 
           <div className="ops-quick-links-row">
+            {/* Temporarily hidden: Background Jobs Queue
             <button
               type="button"
               onClick={() => handleNav('/admin/operations')}
@@ -550,6 +555,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <Server size={14} />
               <span>Background Jobs Queue</span>
             </button>
+            */}
             <button
               type="button"
               onClick={() => handleNav('/admin/reminders')}
@@ -737,11 +743,12 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
           >
             <div className="quick-nav-icon"><Users size={18} /></div>
             <div className="quick-nav-text">
-              <span className="quick-nav-label">Customers</span>
-              <span className="quick-nav-sub">Customer accounts & status</span>
+              <span className="quick-nav-label">Users</span>
+              <span className="quick-nav-sub">User accounts & status</span>
             </div>
           </button>
 
+          {/* Subscriptions quick-nav button temporarily hidden
           <button
             type="button"
             className="quick-nav-btn"
@@ -753,18 +760,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <span className="quick-nav-sub">Tier management</span>
             </div>
           </button>
-
-          <button
-            type="button"
-            className="quick-nav-btn"
-            onClick={() => handleNav('/admin/usage')}
-          >
-            <div className="quick-nav-icon"><BarChart3 size={18} /></div>
-            <div className="quick-nav-text">
-              <span className="quick-nav-label">Usage</span>
-              <span className="quick-nav-sub">Quotas & limits</span>
-            </div>
-          </button>
+          */}
 
           <button
             type="button"
@@ -778,6 +774,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
             </div>
           </button>
 
+          {/* Temporarily hidden: Operations quick-nav button
           <button
             type="button"
             className="quick-nav-btn"
@@ -789,6 +786,7 @@ export default function Dashboard({ onNavigate }: DashboardProps) {
               <span className="quick-nav-sub">Background jobs</span>
             </div>
           </button>
+          */}
 
           <button
             type="button"

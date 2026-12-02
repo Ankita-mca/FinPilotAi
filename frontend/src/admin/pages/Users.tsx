@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect, useCallback } from 'react'
 import {
   Users as UsersIcon, Search, Filter, ShieldCheck, UserCheck, UserX,
-  KeyRound, Mail, LogOut, Check, Eye, ChevronLeft, ChevronRight, AlertCircle, RefreshCw
+  KeyRound, Mail, LogOut, Check, Eye, ChevronLeft, ChevronRight, AlertCircle, RefreshCw, Edit
 } from 'lucide-react'
 import AdminStatCard from '../components/AdminStatCard'
 import StatusBadge from '../components/StatusBadge'
@@ -26,7 +26,7 @@ export default function Users() {
       setUsers(data)
       setError(null)
     } catch (err: any) {
-      setError(err?.message || 'Failed to load customers from database.')
+      setError(err?.message || 'Failed to load users from database.')
     } finally {
       setLoading(false)
       setIsRefreshing(false)
@@ -49,11 +49,66 @@ export default function Users() {
   // User details modal
   const [selectedUser, setSelectedUser] = useState<UserRecord | null>(null)
 
+  // Edit user state
+  const [editingUser, setEditingUser] = useState<UserRecord | null>(null)
+  const [isSavingUser, setIsSavingUser] = useState(false)
+  const [editUserName, setEditUserName] = useState('')
+  const [editUserEmail, setEditUserEmail] = useState('')
+  const [editUserRole, setEditUserRole] = useState('member')
+  const [editUserError, setEditUserError] = useState<string | null>(null)
+
+  const handleOpenEditUser = (user: UserRecord) => {
+    setEditingUser(user)
+    setEditUserName(user.name || '')
+    setEditUserEmail(user.email || '')
+    const roleMapToKey: Record<string, string> = {
+      'Business Owner': 'owner',
+      'Finance Manager': 'manager',
+      'Accountant': 'accountant',
+      'Staff / Member': 'member',
+      'Owner': 'owner',
+      'Manager': 'manager',
+      'Member': 'member',
+    }
+    setEditUserRole(roleMapToKey[user.roleInOrg] || 'member')
+    setEditUserError(null)
+  }
+
+  const handleSaveUser = async () => {
+    if (!editingUser) return
+    if (!editUserName.trim()) {
+      setEditUserError('Full Name is required.')
+      return
+    }
+    if (!editUserEmail.trim() || !editUserEmail.includes('@')) {
+      setEditUserError('A valid email address is required.')
+      return
+    }
+    setIsSavingUser(true)
+    setEditUserError(null)
+    try {
+      await adminApi.updateUser(editingUser.id, {
+        full_name: editUserName.trim(),
+        email: editUserEmail.trim(),
+        role: editUserRole,
+      })
+      await fetchUsers()
+      setEditingUser(null)
+      setActionSuccessMsg(`User ${editUserName.trim()} updated successfully.`)
+      setTimeout(() => setActionSuccessMsg(null), 5000)
+    } catch (err: any) {
+      setEditUserError(err?.message || 'Failed to update user account.')
+    } finally {
+      setIsSavingUser(false)
+    }
+  }
+
   // Action dialog state
   const [actionModal, setActionModal] = useState<{
     type: 'toggle_status' | 'reset_password' | 'resend_verification' | 'revoke_sessions'
     user: UserRecord
   } | null>(null)
+  const [isExecutingAction, setIsExecutingAction] = useState(false)
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null)
 
   // Summary counts
@@ -83,35 +138,40 @@ export default function Users() {
     return filteredUsers.slice(start, start + pageSize)
   }, [filteredUsers, currentPage, pageSize])
 
-  const executeAction = (reason?: string) => {
+  const executeAction = async (reason?: string) => {
     if (!actionModal) return
     const { type, user } = actionModal
 
-    if (type === 'toggle_status') {
-      const newStatus = user.status === 'active' ? 'suspended' : 'active'
-      setUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, status: newStatus } : u))
-      )
-      setActionSuccessMsg(
-        `Customer ${user.email} status updated to ${newStatus.toUpperCase()}${reason ? ` (Reason: ${reason})` : ''}. (Demo action)`
-      )
-    } else if (type === 'reset_password') {
-      setActionSuccessMsg(`Password reset link generated and dispatched to ${user.email}. (Demo action)`)
-    } else if (type === 'resend_verification') {
-      setActionSuccessMsg(`Verification email re-sent to ${user.email}. (Demo action)`)
-    } else if (type === 'revoke_sessions') {
-      setUsers((prev) =>
-        prev.map((u) => (u.id === user.id ? { ...u, sessionsActive: 0 } : u))
-      )
-      setActionSuccessMsg(`All active sessions revoked for ${user.email}. (Demo action)`)
+    setIsExecutingAction(true)
+    try {
+      if (type === 'toggle_status') {
+        const action = user.status === 'active' ? 'suspend' : 'activate'
+        const res = await adminApi.toggleUserStatus(user.id, action, reason)
+        await fetchUsers()
+        setActionSuccessMsg(
+          `User ${user.email} status updated to ${res.status.toUpperCase()}${reason ? ` (Reason: ${reason})` : ''}.`
+        )
+      } else if (type === 'reset_password') {
+        setActionSuccessMsg(`Password reset link generated and dispatched to ${user.email}. (Demo action)`)
+      } else if (type === 'resend_verification') {
+        setActionSuccessMsg(`Verification email re-sent to ${user.email}. (Demo action)`)
+      } else if (type === 'revoke_sessions') {
+        setUsers((prev) =>
+          prev.map((u) => (u.id === user.id ? { ...u, sessionsActive: 0 } : u))
+        )
+        setActionSuccessMsg(`All active sessions revoked for ${user.email}. (Demo action)`)
+      }
+    } catch (err: any) {
+      setActionSuccessMsg(`Action failed: ${err?.message || 'Unexpected error'}`)
+    } finally {
+      setIsExecutingAction(false)
+      setActionModal(null)
+      setTimeout(() => setActionSuccessMsg(null), 5000)
     }
-
-    setActionModal(null)
-    setTimeout(() => setActionSuccessMsg(null), 5000)
   }
 
   const statusOptions = [
-    { value: 'all' as const, label: `All Customers (${totalCount})` },
+    { value: 'all' as const, label: `All Users (${totalCount})` },
     { value: 'active' as const, label: `Active (${activeCount})` },
     { value: 'suspended' as const, label: `Suspended (${suspendedCount})` },
     { value: 'pending' as const, label: `Pending (${pendingCount})` },
@@ -122,9 +182,9 @@ export default function Users() {
       {/* Page Header */}
       <div className="admin-page-header">
         <div>
-          <h2 className="admin-page-heading">Platform Customers</h2>
+          <h2 className="admin-page-heading">Platform Users</h2>
           <p className="admin-page-subheading">
-            Manage, verify, and monitor authenticated customer accounts and authorized team members across organizations.
+            Manage, verify, and monitor authenticated user accounts and authorized team members across organizations.
           </p>
         </div>
         <div className="admin-page-actions">
@@ -138,7 +198,7 @@ export default function Users() {
             icon={<RefreshCw size={13} className={isRefreshing ? 'spin' : ''} />}
             onClick={handleRefresh}
             loading={isRefreshing}
-            tooltip="Refresh customer accounts from database"
+            tooltip="Refresh user accounts from database"
           >
             Refresh
           </AdminButton>
@@ -165,21 +225,21 @@ export default function Users() {
       {/* Summary KPI Cards */}
       <div className="admin-stat-cards-grid">
         <AdminStatCard
-          label="Total Customers"
+          label="Total Users"
           value={totalCount}
           icon={<UsersIcon size={20} />}
-          description="Registered customer accounts"
+          description="Registered user accounts"
         />
         <AdminStatCard
-          label="Active Customers"
+          label="Active Users"
           value={activeCount}
           changeType="positive"
           change={totalCount > 0 ? `${Math.round((activeCount / totalCount) * 100)}%` : '0%'}
           icon={<UserCheck size={20} className="text-success" />}
-          description="Operational customer accounts"
+          description="Operational user accounts"
         />
         <AdminStatCard
-          label="Suspended Customers"
+          label="Suspended Users"
           value={suspendedCount}
           changeType="negative"
           icon={<UserX size={20} className="text-danger" />}
@@ -201,7 +261,7 @@ export default function Users() {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by customer name, email, or organization..."
+            placeholder="Search by user name, email, or organization..."
             className="admin-search-input-field"
           />
           {searchQuery && (
@@ -251,7 +311,7 @@ export default function Users() {
           <table className="admin-table">
             <thead>
               <tr>
-                <th>Customer</th>
+                <th>User</th>
                 <th>Organization</th>
                 <th>Tenant Role</th>
                 <th>Status</th>
@@ -265,15 +325,15 @@ export default function Users() {
                 <tr>
                   <td colSpan={7} className="admin-table-empty">
                     <RefreshCw size={24} className="spin" style={{ animation: 'spin 1s linear infinite', margin: '0 auto 0.75rem' }} />
-                    <div className="empty-title">Loading customers...</div>
-                    <div className="empty-desc">Fetching customer accounts from the database.</div>
+                    <div className="empty-title">Loading users...</div>
+                    <div className="empty-desc">Fetching user accounts from the database.</div>
                   </td>
                 </tr>
               ) : paginatedUsers.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="admin-table-empty">
                     <UsersIcon size={36} className="empty-icon" />
-                    <div className="empty-title">No customers found</div>
+                    <div className="empty-title">No users found</div>
                     <div className="empty-desc">Try clearing your search query or status filter.</div>
                     {(searchQuery || statusFilter !== 'all') && (
                       <AdminButton
@@ -330,13 +390,19 @@ export default function Users() {
                           icon: <Eye size={14} />,
                           onClick: () => setSelectedUser(user),
                           variant: 'ghost',
-                          tooltip: 'Inspect customer profile & sessions',
+                          tooltip: 'Inspect user profile & sessions',
                           showLabel: false,
                         }}
                         secondaryActions={[
                           {
+                            id: 'edit-user',
+                            label: 'Edit User',
+                            icon: <Edit size={13} />,
+                            onClick: () => handleOpenEditUser(user),
+                          },
+                          {
                             id: 'status-toggle',
-                            label: user.status === 'active' ? 'Deactivate Customer Account' : 'Reactivate Customer Account',
+                            label: user.status === 'active' ? 'Deactivate User Account' : 'Reactivate User Account',
                             icon: user.status === 'active' ? <UserX size={13} /> : <UserCheck size={13} />,
                             danger: user.status === 'active',
                             onClick: () => setActionModal({ type: 'toggle_status', user }),
@@ -381,7 +447,7 @@ export default function Users() {
             <div className="pagination-info">
               Showing <strong>{Math.min((currentPage - 1) * pageSize + 1, filteredUsers.length)}</strong> to{' '}
               <strong>{Math.min(currentPage * pageSize, filteredUsers.length)}</strong> of{' '}
-              <strong>{filteredUsers.length}</strong> customers
+              <strong>{filteredUsers.length}</strong> users
             </div>
             <div className="pagination-controls">
               <AdminButton
@@ -428,7 +494,7 @@ export default function Users() {
           isOpen={true}
           onClose={() => setSelectedUser(null)}
           title={selectedUser.name}
-          subtitle={`Customer ID: ${selectedUser.id}`}
+          subtitle={`User ID: ${selectedUser.id}`}
         >
           <div className="admin-info-definition-list" style={{ marginTop: '0.5rem' }}>
             <div className="admin-info-item">
@@ -478,6 +544,18 @@ export default function Users() {
             <AdminButton
               variant="outline"
               size="sm"
+              icon={<Edit size={13} />}
+              onClick={() => {
+                const u = selectedUser
+                setSelectedUser(null)
+                handleOpenEditUser(u)
+              }}
+            >
+              Edit User
+            </AdminButton>
+            <AdminButton
+              variant="outline"
+              size="sm"
               icon={<KeyRound size={13} />}
               onClick={() => {
                 const u = selectedUser
@@ -522,7 +600,7 @@ export default function Users() {
           onClose={() => setActionModal(null)}
           title={
             actionModal.type === 'toggle_status'
-              ? `${actionModal.user.status === 'active' ? 'Deactivate' : 'Reactivate'} Customer Account`
+              ? `${actionModal.user.status === 'active' ? 'Deactivate' : 'Reactivate'} User Account`
               : actionModal.type === 'reset_password'
               ? 'Send Password Reset Link'
               : actionModal.type === 'resend_verification'
@@ -536,8 +614,8 @@ export default function Users() {
           confirmLabel={
             actionModal.type === 'toggle_status'
               ? actionModal.user.status === 'active'
-                ? 'Deactivate Customer'
-                : 'Reactivate Customer'
+                ? 'Deactivate User'
+                : 'Reactivate User'
               : actionModal.type === 'revoke_sessions'
               ? 'Revoke All Sessions'
               : 'Confirm & Send'
@@ -545,16 +623,16 @@ export default function Users() {
           description={
             actionModal.type === 'toggle_status'
               ? actionModal.user.status === 'active'
-                ? 'Deactivating this customer will revoke their application access and invalidate current sessions immediately.'
-                : 'Reactivating this customer restores access to their tenant organization workspace.'
+                ? 'Deactivating this user will revoke their application access and invalidate current sessions immediately.'
+                : 'Reactivating this user restores access to their tenant organization workspace.'
               : actionModal.type === 'reset_password'
-              ? 'An encrypted password reset link will be sent to the customer email. Current passwords remain valid until replaced.'
+              ? 'An encrypted password reset link will be sent to the user email. Current passwords remain valid until replaced.'
               : actionModal.type === 'resend_verification'
-              ? 'A fresh verification token email will be dispatched to verify customer identity.'
-              : 'All active web and mobile device sessions will be terminated immediately. The customer will be required to authenticate again.'
+              ? 'A fresh verification token email will be dispatched to verify user identity.'
+              : 'All active web and mobile device sessions will be terminated immediately. The user will be required to authenticate again.'
           }
           targetDetails={[
-            { label: 'Customer Name', value: actionModal.user.name },
+            { label: 'User Name', value: actionModal.user.name },
             { label: 'Email Address', value: actionModal.user.email },
             { label: 'Organization', value: actionModal.user.organizationName },
             { label: 'Role in Tenant', value: actionModal.user.roleInOrg },
@@ -568,7 +646,74 @@ export default function Users() {
               : undefined
           }
           onConfirm={executeAction}
+          loading={isExecutingAction}
         />
+      )}
+
+      {/* Quick Edit User Modal */}
+      {editingUser && (
+        <AdminModal
+          isOpen={true}
+          onClose={() => setEditingUser(null)}
+          title={`Edit User — ${editingUser.name}`}
+          subtitle={`Account ID: ${editingUser.id} • Organization: ${editingUser.organizationName}`}
+          confirmLabel="Save Changes"
+          onConfirm={handleSaveUser}
+          loading={isSavingUser}
+          maxWidth="520px"
+        >
+          <div className="admin-modal-form">
+            {editUserError && (
+              <div className="admin-alert admin-alert-danger" style={{ marginBottom: '1rem' }}>
+                <AlertCircle size={15} />
+                <span>{editUserError}</span>
+              </div>
+            )}
+
+            <div className="admin-form-group" style={{ marginBottom: '0.85rem' }}>
+              <label className="admin-form-label">
+                Full Name <span style={{ color: '#ef4444' }}>*</span>
+              </label>
+              <input
+                type="text"
+                value={editUserName}
+                onChange={(e) => setEditUserName(e.target.value)}
+                className="admin-form-input"
+                placeholder="e.g. Rahul Sharma"
+              />
+            </div>
+
+            <div className="admin-form-group" style={{ marginBottom: '0.85rem' }}>
+              <label className="admin-form-label">
+                Email Address <span style={{ color: '#ef4444' }}>*</span>
+              </label>
+              <input
+                type="email"
+                value={editUserEmail}
+                onChange={(e) => setEditUserEmail(e.target.value)}
+                className="admin-form-input"
+                placeholder="user@company.com"
+              />
+            </div>
+
+            <div className="admin-form-group" style={{ marginBottom: '0.5rem' }}>
+              <label className="admin-form-label">Tenant Role</label>
+              <select
+                value={editUserRole}
+                onChange={(e) => setEditUserRole(e.target.value)}
+                className="admin-form-input"
+              >
+                <option value="owner">Business Owner (Full Access)</option>
+                <option value="manager">Finance Manager (Operations & Approvals)</option>
+                <option value="accountant">Accountant (Invoices & Ledgers)</option>
+                <option value="member">Staff / Member (Basic Tenant Access)</option>
+              </select>
+              <div className="admin-form-hint" style={{ marginTop: '0.35rem', fontSize: '0.75rem', color: '#64748b' }}>
+                Changing role re-assigns organization permissions in {editingUser.organizationName}.
+              </div>
+            </div>
+          </div>
+        </AdminModal>
       )}
     </div>
   )

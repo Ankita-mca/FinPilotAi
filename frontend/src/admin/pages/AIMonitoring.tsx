@@ -20,7 +20,7 @@ export default function AIMonitoring() {
 
   const fetchMonitoring = useCallback(async () => {
     try {
-      const res = await adminApi.getAIMonitoring()
+      const res: any = await adminApi.getAIMonitoring()
       if (res && res.organizationUsage) {
         setData(res)
         setIsLive(true)
@@ -149,70 +149,6 @@ export default function AIMonitoring() {
           icon={<Activity size={20} className="text-success" />}
           description="Timeout / 5xx error rate"
         />
-      </div>
-
-      {/* 2-Column: Model Breakdown + Daily Usage Chart */}
-      <div className="admin-dashboard-content-grid">
-        {/* Model & Provider Usage */}
-        <section className="admin-card">
-          <div className="admin-card-header">
-            <div>
-              <h3 className="admin-card-title">Model & Provider Distribution</h3>
-              <p className="admin-card-subtitle">Google Gemini inference routing breakdown</p>
-            </div>
-            <span className="admin-data-pill">Gemini 1.5</span>
-          </div>
-
-          <div className="admin-sub-metrics-row">
-            {data.modelUsage.map((m) => (
-              <div key={m.model} className="admin-sub-stat-box active">
-                <div className="stat-box-label font-mono">{m.model}</div>
-                <div className="stat-box-number">{m.sharePct}%</div>
-                <div className="stat-box-pct">{(m.tokens / 1000).toFixed(0)}k tokens</div>
-              </div>
-            ))}
-          </div>
-
-          <div className="admin-sub-bar-container">
-            <div className="admin-stacked-bar">
-              <div className="bar-segment active" style={{ width: '67%' }} title="Gemini 1.5 Flash: 67%" />
-              <div className="bar-segment trial" style={{ width: '29%' }} title="Gemini 1.5 Pro: 29%" />
-              <div className="bar-segment past-due" style={{ width: '4%' }} title="Flash-Lite: 4%" />
-            </div>
-          </div>
-        </section>
-
-        {/* 7-Day Usage Trends */}
-        <section className="admin-card">
-          <div className="admin-card-header">
-            <div>
-              <h3 className="admin-card-title">7-Day Inference Volume Trends</h3>
-              <p className="admin-card-subtitle">Daily requests and token telemetry</p>
-            </div>
-            <span className="admin-data-pill">Telemetry</span>
-          </div>
-
-          <div className="admin-chart-bar-list">
-            {data.dailyTrends.map((d) => (
-              <div key={d.date} className="chart-bar-item">
-                <div className="chart-bar-label font-mono">{d.date}</div>
-                <div className="chart-bar-visual">
-                  <div className="chart-track">
-                    <div
-                      className="chart-fill signups"
-                      style={{ width: `${(d.requests / 1600) * 100}%` }}
-                      title={`Requests: ${d.requests}`}
-                    />
-                  </div>
-                </div>
-                <div className="chart-bar-values">
-                  <span>{d.requests} reqs</span>
-                  <span className="text-muted">({d.tokensK}k tokens)</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
       </div>
 
       {/* Organization-wise AI Usage Table */}

@@ -160,7 +160,46 @@ export interface AIMonitoringData {
   }>
 }
 
+export interface ReminderRecentJob {
+  id: string
+  orgId: string
+  orgName: string
+  customerName: string
+  customerEmail: string
+  customerPhone?: string
+  recipient?: string
+  invoiceNumber: string
+  channel: string
+  status: string
+  tone: string
+  scheduledDate: string
+  dispatchedAt: string | null
+  sentDate?: string | null
+  failureReason?: string | null
+  createdAt: string
+}
+
+export interface ReminderOrgActivity {
+  organizationId: string
+  organizationName: string
+  activeSchedules: number
+  totalSchedules: number
+  dispatchedThisMonth: number
+  pendingJobs: number
+  failedJobs: number
+  totalJobs: number
+  successRate: number
+  status: 'active' | 'paused'
+}
+
 export interface RemindersData {
+  totalJobs: number
+  sentCount: number
+  failedCount: number
+  pendingCount: number
+  scheduledCount?: number
+  blockedCount: number
+  automaticRemindersActive: boolean
   stats: {
     total: number
     proposed: number
@@ -171,18 +210,10 @@ export interface RemindersData {
     rejected: number
     failed: number
   }
-  perOrg: Array<{ orgId: string; orgName: string; total: number; dispatched: number; pending: number; failed: number }>
-  recentJobs: Array<{
-    id: string
-    orgName: string
-    customerName: string
-    invoiceNumber: string
-    channel: string
-    status: string
-    scheduledDate: string
-    dispatchedAt: string | null
-    createdAt: string
-  }>
+  channelBreakdown: Array<{ channel: string; sent: number; failed: number }>
+  orgActivity: ReminderOrgActivity[]
+  recentJobs: ReminderRecentJob[]
+  isLiveApiData?: boolean
 }
 
 export interface UsageRecord {
@@ -291,6 +322,9 @@ export const adminApi = {
         id: o.id,
         name: o.name,
         legalName: o.legalName || o.name,
+        businessEmail: o.businessEmail || '',
+        contactPhone: o.contactPhone || '',
+        billingAddress: o.billingAddress || '',
         ownerName: o.ownerName || '',
         ownerEmail: o.ownerEmail || '',
         plan: o.subscription?.planName || 'No Plan',
@@ -310,6 +344,19 @@ export const adminApi = {
     } catch {
       return null
     }
+  },
+
+  updateOrganization: async (id: string, payload: Partial<{
+    name: string
+    legal_name: string
+    business_email: string
+    contact_phone: string
+    state: string
+    default_currency: string
+    timezone: string
+    billing_address: string
+  }>): Promise<any> => {
+    return request<any>('PATCH', `/api/v1/admin/orgs/${id}/`, payload)
   },
 
   suspendOrganization: async (id: string, action: 'suspend' | 'reactivate', reason?: string) => {
@@ -340,6 +387,26 @@ export const adminApi = {
     })
   },
 
+  toggleUserStatus: async (id: string, action?: 'suspend' | 'activate', reason?: string) => {
+    return request<{ status: string; is_active: boolean; detail: string }>(
+      'POST',
+      `/api/v1/admin/users/${id}/toggle-status/`,
+      { action, reason }
+    )
+  },
+
+  updateUser: async (id: string, payload: {
+    full_name?: string
+    email?: string
+    role?: string
+  }): Promise<{ id: number; email: string; fullName: string; role: string; isActive: boolean; detail: string }> => {
+    return request<{ id: number; email: string; fullName: string; role: string; isActive: boolean; detail: string }>(
+      'PATCH',
+      `/api/v1/admin/users/${id}/`,
+      payload
+    )
+  },
+
   // Subscriptions
   getSubscriptions: async (): Promise<SubscriptionRecord[]> => {
     return request<SubscriptionRecord[]>('GET', '/api/v1/admin/subscriptions/')
@@ -361,8 +428,25 @@ export const adminApi = {
   },
 
   // Reminders
-  getReminders: async (): Promise<RemindersData> => {
-    return request<RemindersData>('GET', '/api/v1/admin/reminders/')
+  getReminders: async (orgId?: string): Promise<RemindersData> => {
+    const url = orgId ? `/api/v1/admin/reminders/?org_id=${encodeURIComponent(orgId)}` : '/api/v1/admin/reminders/'
+    return request<RemindersData>('GET', url)
+  },
+
+  toggleAutoReminders: async (reason?: string): Promise<{ automaticRemindersActive: boolean; detail: string }> => {
+    return request<{ automaticRemindersActive: boolean; detail: string }>(
+      'POST',
+      '/api/v1/admin/reminders/toggle-auto/',
+      { reason }
+    )
+  },
+
+  toggleOrgReminders: async (orgId: string, action: 'pause' | 'resume', reason?: string): Promise<{ status: string; detail: string }> => {
+    return request<{ status: string; detail: string }>(
+      'POST',
+      `/api/v1/admin/reminders/orgs/${orgId}/toggle/`,
+      { action, reason }
+    )
   },
 
   // Usage

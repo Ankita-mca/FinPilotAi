@@ -40,7 +40,7 @@ export const ADMIN_ROLES: Record<AdminRole, RoleConfig> = {
     id: 'platform_admin',
     name: 'Platform Admin',
     tagline: 'Platform operations & tenant oversight',
-    description: 'Manage organizations, customers, subscriptions, usage limits, and AI controls. No access to staff roles or billing plans.',
+    description: 'Manage organizations, users, subscriptions, usage limits, and AI controls. No access to staff roles or billing plans.',
     canManagePlans: false,
     canManageStaff: false,
     canManageSuperSettings: false,

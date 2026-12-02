@@ -8,13 +8,14 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Sum, Q
 from django.utils import timezone
-from rest_framework import permissions
+from rest_framework import permissions, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 
+from django.core.cache import cache
 from core.models import Organization, Membership, AuditLog
 from subscriptions.models import Subscription, Plan
-from reminders.models import ReminderJob
+from reminders.models import ReminderJob, ReminderSchedule
 from ai_assistant.models import AIRun
 
 from .auth_views import admin_me, admin_logout  # noqa: F401
@@ -179,7 +180,7 @@ def org_list(request):
     return Response(result)
 
 
-@api_view(["GET"])
+@api_view(["GET", "PATCH"])
 @permission_classes([permissions.IsAuthenticated, IsStaffPermission])
 def org_detail(request, org_id):
     try:
@@ -188,6 +189,24 @@ def org_detail(request, org_id):
         ).get(pk=org_id)
     except Organization.DoesNotExist:
         return Response({"detail": "Not found"}, status=404)
+
+    if request.method == "PATCH":
+        allowed_fields = ["name", "legal_name", "business_email", "contact_phone", "state", "default_currency", "timezone", "billing_address"]
+        updated = []
+        for field in allowed_fields:
+            if field in request.data:
+                setattr(o, field, request.data[field])
+                updated.append(field)
+        if updated:
+            o.save()
+            AuditLog.objects.create(
+                organization=o,
+                actor=request.user,
+                action="org.updated",
+                entity_type="organization",
+                entity_id=str(o.id),
+                summary=f"Organization updated fields by admin: {', '.join(updated)}",
+            )
 
     # Members
     members = [
@@ -358,6 +377,103 @@ def user_list(request):
         })
 
     return Response(result)
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated, IsStaffPermission])
+def user_toggle_status(request, user_id):
+    try:
+        user = User.objects.get(pk=user_id, is_staff=False, is_superuser=False)
+    except User.DoesNotExist:
+        return Response({"detail": "Customer user not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    action = request.data.get("action")
+    reason = request.data.get("reason", "")
+
+    if action == "suspend":
+        user.is_active = False
+    elif action == "activate":
+        user.is_active = True
+    else:
+        user.is_active = not user.is_active
+
+    user.save(update_fields=["is_active"])
+
+    status_str = "suspended" if not user.is_active else "active"
+    AuditLog.objects.create(
+        actor=request.user,
+        action="user.suspended" if not user.is_active else "user.reactivated",
+        entity_type="user",
+        entity_id=str(user.id),
+        summary=f"User {user.email} status changed to {status_str}. Reason: {reason}" if reason else f"User {user.email} status changed to {status_str}.",
+    )
+
+    return Response({
+        "status": status_str,
+        "is_active": user.is_active,
+        "detail": f"Customer account has been {status_str}.",
+    })
+
+
+@api_view(["PATCH"])
+@permission_classes([permissions.IsAuthenticated, IsStaffPermission])
+def user_update(request, user_id):
+    try:
+        user = User.objects.get(pk=user_id, is_staff=False, is_superuser=False)
+    except User.DoesNotExist:
+        return Response({"detail": "Customer user not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    data = request.data
+    updated = []
+
+    if "full_name" in data:
+        full_name = data["full_name"].strip()
+        parts = full_name.split(" ", 1)
+        user.first_name = parts[0]
+        user.last_name = parts[1] if len(parts) > 1 else ""
+        updated.append("full_name")
+
+    if "email" in data:
+        new_email = data["email"].strip().lower()
+        if new_email and new_email != user.email:
+            if User.objects.filter(email__iexact=new_email).exclude(pk=user.id).exists():
+                return Response({"detail": "A user with this email already exists."}, status=status.HTTP_400_BAD_REQUEST)
+            user.email = new_email
+            user.username = new_email
+            updated.append("email")
+
+    if updated:
+        user.save()
+
+    # Update role in membership if provided
+    new_role = data.get("role")
+    if new_role:
+        membership = user.memberships.filter(active=True).first()
+        if membership:
+            valid_roles = {r.value: r for r in Membership.Role}
+            if new_role in valid_roles:
+                membership.role = valid_roles[new_role]
+                membership.save(update_fields=["role", "updated_at"])
+                updated.append(f"role ({membership.get_role_display()})")
+
+    if updated:
+        AuditLog.objects.create(
+            actor=request.user,
+            action="user.updated",
+            entity_type="user",
+            entity_id=str(user.id),
+            summary=f"Customer {user.email} updated by platform admin: {', '.join(updated)}",
+        )
+
+    primary_membership = user.memberships.filter(active=True).first()
+    return Response({
+        "id": user.id,
+        "email": user.email,
+        "fullName": user.get_full_name(),
+        "role": primary_membership.get_role_display() if primary_membership else "Member",
+        "isActive": user.is_active,
+        "detail": "Customer updated successfully.",
+    })
 
 
 # ---------------------------------------------------------------------------
@@ -638,7 +754,12 @@ def ai_monitoring(request):
 @api_view(["GET"])
 @permission_classes([permissions.IsAuthenticated, IsStaffPermission])
 def reminders_overview(request):
-    all_jobs = ReminderJob.objects.select_related("organization", "policy", "customer", "invoice")
+    all_jobs = (
+        ReminderJob.objects
+        .select_related("organization", "policy", "customer", "invoice", "schedule", "step", "step__template")
+        .prefetch_related("message_logs")
+        .order_by("-scheduled_date", "-created_at")
+    )
 
     org_id = request.query_params.get("org_id")
     if org_id:
@@ -655,63 +776,215 @@ def reminders_overview(request):
         failed=Count("id", filter=Q(status=ReminderJob.Status.FAILED)),
     )
 
-    per_org = (
-        all_jobs
-        .values("organization__id", "organization__name")
-        .annotate(
-            total=Count("id"),
-            dispatched=Count("id", filter=Q(status=ReminderJob.Status.DISPATCHED)),
-            pending=Count("id", filter=Q(status__in=[
-                ReminderJob.Status.PROPOSED,
-                ReminderJob.Status.APPROVED,
-                ReminderJob.Status.SCHEDULED,
-            ])),
-            failed=Count("id", filter=Q(status__in=[
-                ReminderJob.Status.FAILED,
-                ReminderJob.Status.BLOCKED,
-            ])),
-        )
-        .order_by("-total")[:20]
-    )
+    total_jobs = stats_agg["total"] or 0
+    dispatched_count = stats_agg["dispatched"] or 0
+    scheduled_count = stats_agg["scheduled"] or 0
+    pending_count = (stats_agg["proposed"] or 0) + (stats_agg["approved"] or 0)
+    failed_count = (stats_agg["failed"] or 0) + (stats_agg["blocked"] or 0)
+    blocked_count = stats_agg["blocked"] or 0
 
-    recent = all_jobs.order_by("-created_at")[:30]
+    # Channel metrics
+    email_sent = 0
+    email_failed = 0
+    whatsapp_sent = 0
+    whatsapp_failed = 0
+    sms_sent = 0
+    sms_failed = 0
+
+    recent_jobs_list = []
+    limit = 100 if org_id else 60
+    for j in all_jobs[:limit]:
+        ch = "email"
+        if j.policy and getattr(j.policy, "channel", None):
+            ch = j.policy.channel
+        elif j.step and getattr(j.step, "template", None) and getattr(j.step.template, "channel", None):
+            ch = j.step.template.channel
+
+        if ch == "whatsapp":
+            if j.status == ReminderJob.Status.DISPATCHED:
+                whatsapp_sent += 1
+            elif j.status in [ReminderJob.Status.FAILED, ReminderJob.Status.BLOCKED]:
+                whatsapp_failed += 1
+        elif ch == "sms":
+            if j.status == ReminderJob.Status.DISPATCHED:
+                sms_sent += 1
+            elif j.status in [ReminderJob.Status.FAILED, ReminderJob.Status.BLOCKED]:
+                sms_failed += 1
+        else:
+            if j.status == ReminderJob.Status.DISPATCHED:
+                email_sent += 1
+            elif j.status in [ReminderJob.Status.FAILED, ReminderJob.Status.BLOCKED]:
+                email_failed += 1
+
+        cust_email = j.customer.email if (j.customer and j.customer.email) else ""
+        cust_phone = getattr(j.customer, "phone", "") or ""
+        recipient = cust_email or cust_phone or (j.customer.name if j.customer else "Recipient")
+
+        fail_reason = getattr(j, "block_reason", "") or ""
+        if not fail_reason and j.status in [ReminderJob.Status.FAILED, ReminderJob.Status.BLOCKED]:
+            ml = j.message_logs.first() if hasattr(j, "message_logs") else None
+            if ml:
+                fail_reason = ml.error_detail or ml.error_code or "Delivery Failed"
+
+        sent_date = j.dispatched_at.isoformat() if j.dispatched_at else None
+
+        recent_jobs_list.append({
+            "id": str(j.id),
+            "orgId": str(j.organization.id) if j.organization else "",
+            "orgName": j.organization.name if j.organization else "Unknown Org",
+            "customerName": j.customer.name if j.customer else "Unknown Customer",
+            "customerEmail": cust_email,
+            "customerPhone": cust_phone,
+            "recipient": recipient,
+            "invoiceNumber": j.invoice.invoice_number if j.invoice else "",
+            "channel": ch.capitalize(),
+            "status": j.status,
+            "tone": j.step.tone.capitalize() if (j.step and getattr(j.step, "tone", None)) else "",
+            "scheduledDate": j.scheduled_date.isoformat() if j.scheduled_date else "",
+            "dispatchedAt": sent_date,
+            "sentDate": sent_date,
+            "failureReason": fail_reason or None,
+            "createdAt": j.created_at.isoformat() if j.created_at else "",
+        })
+
+    # Organization-wise activity across all tenancies in database
+    all_orgs = Organization.objects.prefetch_related("reminder_schedules", "reminder_jobs").order_by("name")
+    org_activity = []
+    for o in all_orgs:
+        active_scheds = o.reminder_schedules.filter(enabled=True).count()
+        total_scheds = o.reminder_schedules.count()
+        o_jobs = o.reminder_jobs.all()
+        o_total = o_jobs.count()
+        o_dispatched = o_jobs.filter(status=ReminderJob.Status.DISPATCHED).count()
+        o_pending = o_jobs.filter(status__in=[
+            ReminderJob.Status.PROPOSED,
+            ReminderJob.Status.APPROVED,
+            ReminderJob.Status.SCHEDULED,
+        ]).count()
+        o_failed = o_jobs.filter(status__in=[
+            ReminderJob.Status.FAILED,
+            ReminderJob.Status.BLOCKED,
+        ]).count()
+
+        success_rate = (
+            round((o_dispatched / (o_dispatched + o_failed)) * 100, 1)
+            if (o_dispatched + o_failed) > 0
+            else (100.0 if o_dispatched > 0 else 0.0)
+        )
+
+        org_activity.append({
+            "organizationId": str(o.id),
+            "organizationName": o.name,
+            "activeSchedules": active_scheds,
+            "totalSchedules": total_scheds,
+            "dispatchedThisMonth": o_dispatched,
+            "pendingJobs": o_pending,
+            "failedJobs": o_failed,
+            "totalJobs": o_total,
+            "successRate": success_rate,
+            "status": "paused" if (o.status == Organization.Status.SUSPENDED or (total_scheds > 0 and active_scheds == 0)) else "active",
+        })
+
+    channel_breakdown = [
+        {"channel": "Email", "sent": email_sent, "failed": email_failed},
+        {"channel": "WhatsApp", "sent": whatsapp_sent, "failed": whatsapp_failed},
+        {"channel": "SMS", "sent": sms_sent, "failed": sms_failed},
+    ]
+
+    auto_reminders_active = not cache.get("global_reminders_paused", False)
 
     return Response({
+        "totalJobs": total_jobs,
+        "sentCount": dispatched_count,
+        "failedCount": failed_count,
+        "pendingCount": pending_count,
+        "scheduledCount": scheduled_count,
+        "blockedCount": blocked_count,
+        "automaticRemindersActive": auto_reminders_active,
         "stats": {
-            "total": stats_agg["total"] or 0,
+            "total": total_jobs,
             "proposed": stats_agg["proposed"] or 0,
             "approved": stats_agg["approved"] or 0,
             "scheduled": stats_agg["scheduled"] or 0,
-            "dispatched": stats_agg["dispatched"] or 0,
-            "blocked": stats_agg["blocked"] or 0,
+            "dispatched": dispatched_count,
+            "blocked": blocked_count,
             "rejected": stats_agg["rejected"] or 0,
-            "failed": stats_agg["failed"] or 0,
+            "failed": failed_count,
         },
-        "perOrg": [
-            {
-                "orgId": str(r["organization__id"]),
-                "orgName": r["organization__name"],
-                "total": r["total"],
-                "dispatched": r["dispatched"],
-                "pending": r["pending"],
-                "failed": r["failed"],
-            }
-            for r in per_org
-        ],
-        "recentJobs": [
-            {
-                "id": str(j.id),
-                "orgName": j.organization.name,
-                "customerName": j.customer.name,
-                "invoiceNumber": j.invoice.invoice_number,
-                "channel": j.policy.channel,
-                "status": j.status,
-                "scheduledDate": j.scheduled_date.isoformat(),
-                "dispatchedAt": j.dispatched_at.isoformat() if j.dispatched_at else None,
-                "createdAt": j.created_at.isoformat(),
-            }
-            for j in recent
-        ],
+        "channelBreakdown": channel_breakdown,
+        "orgActivity": org_activity,
+        "recentJobs": recent_jobs_list,
+        "isLiveApiData": True,
+    })
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated, IsStaffPermission])
+def reminder_toggle_auto(request):
+    current = cache.get("global_reminders_paused", False)
+    new_state = not current
+    cache.set("global_reminders_paused", new_state, timeout=None)
+
+    status_label = "paused" if new_state else "resumed"
+    reason = request.data.get("reason", "")
+    summary = f"Automatic payment reminders globally {status_label} by platform admin."
+    if reason:
+        summary += f" Reason: {reason}"
+
+    AuditLog.objects.create(
+        actor=request.user,
+        action="reminders.global_toggle",
+        entity_type="system",
+        entity_id="global_cron",
+        summary=summary,
+    )
+
+    return Response({
+        "automaticRemindersActive": not new_state,
+        "detail": f"Automatic reminder cron execution has been {status_label}.",
+    })
+
+
+@api_view(["POST"])
+@permission_classes([permissions.IsAuthenticated, IsStaffPermission])
+def reminder_toggle_org(request, org_id):
+    try:
+        org = Organization.objects.get(pk=org_id)
+    except Organization.DoesNotExist:
+        return Response({"detail": "Organization not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    action = request.data.get("action", "toggle")
+    reason = request.data.get("reason", "")
+
+    any_enabled = org.reminder_schedules.filter(enabled=True).exists()
+
+    if action == "pause":
+        new_enabled = False
+    elif action == "resume":
+        new_enabled = True
+    else:
+        new_enabled = not any_enabled
+
+    org.reminder_schedules.update(enabled=new_enabled)
+    new_status = "active" if new_enabled else "paused"
+
+    summary = f"Reminder schedules for organization '{org.name}' {new_status} by platform admin."
+    if reason:
+        summary += f" Reason: {reason}"
+
+    AuditLog.objects.create(
+        organization=org,
+        actor=request.user,
+        action="reminders.org_toggle",
+        entity_type="organization",
+        entity_id=str(org.id),
+        summary=summary,
+    )
+
+    return Response({
+        "organizationId": str(org.id),
+        "status": new_status,
+        "detail": f"Reminders for {org.name} are now {new_status}.",
     })
 
 

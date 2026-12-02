@@ -314,10 +314,10 @@ export const MOCK_AUDIT_LOGS: AuditLogRecord[] = [
 ]
 
 export const MOCK_NOTIFICATIONS: NotificationRecord[] = [
-  { id: 'notif-1', category: 'failed_job', title: 'Background Forecast Job Failed', message: 'Job #job-9839 for Acme Industries encountered an insufficient history error.', timestamp: '4 hours ago', read: false, severity: 'alert', actionUrl: '/admin/operations' },
-  { id: 'notif-2', category: 'usage', title: 'Organization Near Quota (88%)', message: 'Acme Industries has consumed 460k of 500k allocated Gemini AI tokens.', timestamp: '5 hours ago', read: false, severity: 'warning', actionUrl: '/admin/usage' },
+  { id: 'notif-1', category: 'failed_job', title: 'Background Forecast Job Failed', message: 'Job #job-9839 for Acme Industries encountered an insufficient history error.', timestamp: '4 hours ago', read: false, severity: 'alert', actionUrl: '/admin/dashboard' },
+  { id: 'notif-2', category: 'usage', title: 'Organization Near Quota (88%)', message: 'Acme Industries has consumed 460k of 500k allocated Gemini AI tokens.', timestamp: '5 hours ago', read: false, severity: 'warning', actionUrl: '/admin/ai-monitoring' },
   { id: 'notif-3', category: 'support_access', title: 'Support Access Request Awaiting Review', message: 'Agent Priya Sen requested read-only settings inspection for Ticket #FP-8492.', timestamp: '6 hours ago', read: false, severity: 'info', actionUrl: '/admin/support-access' },
-  { id: 'notif-4', category: 'subscription', title: 'Subscription Payment Overdue', message: 'Apex Retail Distribution monthly renewal failed after 3 automated retries.', timestamp: 'Yesterday', read: true, severity: 'warning', actionUrl: '/admin/subscriptions' },
+  { id: 'notif-4', category: 'subscription', title: 'Subscription Payment Overdue', message: 'Apex Retail Distribution monthly renewal failed after 3 automated retries.', timestamp: 'Yesterday', read: true, severity: 'warning', actionUrl: '/admin/dashboard' },
   { id: 'notif-5', category: 'ai_error', title: 'AI Token Threshold Reached', message: 'Apex Retail hit 100% token limit. AI assistant temporarily halted for this tenant.', timestamp: '2 days ago', read: true, severity: 'alert', actionUrl: '/admin/ai-monitoring' },
 ]
 
@@ -556,7 +556,7 @@ export const OVERVIEW_DASHBOARD_DATA = {
       value: 2,
       status: 'warning' as const,
       note: '2 reconciliation retry queues active',
-      targetPath: '/admin/operations',
+      targetPath: '/admin/dashboard',
     },
     {
       id: 'ops-2',
@@ -580,7 +580,7 @@ export const OVERVIEW_DASHBOARD_DATA = {
       value: '14 Completed / 1 Active',
       status: 'healthy' as const,
       note: 'All schemas verified',
-      targetPath: '/admin/operations',
+      targetPath: '/admin/dashboard',
     },
     {
       id: 'ops-5',
@@ -588,7 +588,7 @@ export const OVERVIEW_DASHBOARD_DATA = {
       value: 'Operational',
       status: 'healthy' as const,
       note: '99.98% platform SLA compliant',
-      targetPath: '/admin/operations',
+      targetPath: '/admin/dashboard',
     },
   ] as OperationalHealthMetric[],
 
@@ -600,8 +600,8 @@ export const OVERVIEW_DASHBOARD_DATA = {
       entityName: 'Bright Solutions Pvt Ltd (Expires in 4 days)',
       timestamp: 'Today at 09:15 AM',
       severity: 'warning' as const,
-      linkPath: '/admin/subscriptions',
-      linkLabel: 'Inspect Subscription',
+      linkPath: '/admin/dashboard',
+      linkLabel: 'View Alert',
     },
     {
       id: 'alt-pastdue',
@@ -609,8 +609,8 @@ export const OVERVIEW_DASHBOARD_DATA = {
       entityName: 'Apex Retail Distribution (Attempt 3 failed)',
       timestamp: 'Today at 08:30 AM',
       severity: 'critical' as const,
-      linkPath: '/admin/subscriptions',
-      linkLabel: 'Manage Billing',
+      linkPath: '/admin/dashboard',
+      linkLabel: 'View Alert',
     },
     {
       id: 'alt-usage',
@@ -618,8 +618,8 @@ export const OVERVIEW_DASHBOARD_DATA = {
       entityName: 'Acme Technologies (460K / 500K Tokens)',
       timestamp: 'Yesterday at 04:12 PM',
       severity: 'warning' as const,
-      linkPath: '/admin/usage',
-      linkLabel: 'Review Limits',
+      linkPath: '/admin/ai-monitoring',
+      linkLabel: 'Review AI Telemetry',
     },
     {
       id: 'alt-ai-error',
@@ -636,8 +636,8 @@ export const OVERVIEW_DASHBOARD_DATA = {
       entityName: 'Job #job-9839: Acme Technologies projection',
       timestamp: '18 Nov 11:15 AM',
       severity: 'critical' as const,
-      linkPath: '/admin/operations',
-      linkLabel: 'View Operations',
+      linkPath: '/admin/dashboard',
+      linkLabel: 'View Alert',
     },
   ] as ImportantAlertItem[],
 
@@ -693,11 +693,10 @@ export const OVERVIEW_DASHBOARD_DATA = {
   // Section 11: Quick Navigation shortcuts
   quickNavItems: [
     { id: 'nav-orgs', label: 'Organizations', path: '/admin/organizations', icon: 'Building2' },
-    { id: 'nav-users', label: 'Customers', path: '/admin/users', icon: 'Users' },
-    { id: 'nav-subs', label: 'Subscriptions', path: '/admin/subscriptions', icon: 'CreditCard' },
-    { id: 'nav-usage', label: 'Usage', path: '/admin/usage', icon: 'BarChart3' },
+    { id: 'nav-users', label: 'Users', path: '/admin/users', icon: 'Users' },
+    // { id: 'nav-subs', label: 'Subscriptions', path: '/admin/subscriptions', icon: 'CreditCard' },
     { id: 'nav-ai', label: 'AI Monitoring', path: '/admin/ai-monitoring', icon: 'Bot' },
-    { id: 'nav-ops', label: 'Operations', path: '/admin/operations', icon: 'Server' },
+    // { id: 'nav-ops', label: 'Operations', path: '/admin/operations', icon: 'Server' },
     { id: 'nav-audit', label: 'Audit Logs', path: '/admin/audit-logs', icon: 'ScrollText' },
   ],
 }

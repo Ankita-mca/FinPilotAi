@@ -59,6 +59,9 @@ export interface OrganizationRecord {
   currency: string
   timezone: string
   state?: string
+  businessEmail?: string
+  contactPhone?: string
+  billingAddress?: string
   isLiveApiData?: boolean
 
   // Metadata counts (STRICTLY counts, zero financial amounts)

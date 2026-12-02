@@ -63,7 +63,7 @@ export default function AdminLayout({
       case '/admin/organizations':
         return 'Platform Admin / Management / Organizations'
       case '/admin/users':
-        return 'Platform Admin / Management / Customers'
+        return 'Platform Admin / Management / Users'
       case '/admin/subscriptions':
         return 'Platform Admin / Management / Subscriptions'
       case '/admin/usage':

@@ -48,11 +48,11 @@ export default function AdminHeader({
   const searchSuggestions: SearchSuggestion[] = [
     { id: 'dash', title: 'Platform Overview', subtitle: 'Live telemetry & system health', path: '/admin/dashboard', icon: <Server size={14} />, category: 'Overview' },
     { id: 'orgs', title: 'Organizations', subtitle: 'Manage registered businesses & tenancies', path: '/admin/organizations', icon: <Building2 size={14} />, category: 'Management' },
-    { id: 'users', title: 'Customers Directory', subtitle: 'Customer accounts, roles & active sessions', path: '/admin/users', icon: <Users size={14} />, category: 'Management' },
-    { id: 'subs', title: 'Subscriptions', subtitle: 'Commercial plans, renewals & trials', path: '/admin/subscriptions', icon: <CreditCard size={14} />, category: 'Management' },
+    { id: 'users', title: 'Users Directory', subtitle: 'User accounts, roles & active sessions', path: '/admin/users', icon: <Users size={14} />, category: 'Management' },
+    // { id: 'subs', title: 'Subscriptions', subtitle: 'Commercial plans, renewals & trials', path: '/admin/subscriptions', icon: <CreditCard size={14} />, category: 'Management' },
     { id: 'ai', title: 'AI Monitoring', subtitle: 'Google Gemini token telemetry & kill switch', path: '/admin/ai-monitoring', icon: <Bot size={14} />, category: 'Monitoring' },
     { id: 'rem', title: 'Payment Reminders', subtitle: 'WhatsApp, SMS & email delivery health', path: '/admin/reminders', icon: <BellRing size={14} />, category: 'Monitoring' },
-    { id: 'ops', title: 'Background Operations', subtitle: 'Celery queues, imports & sync tasks', path: '/admin/operations', icon: <Server size={14} />, category: 'Monitoring' },
+    // { id: 'ops', title: 'Background Operations', subtitle: 'Celery queues, imports & sync tasks', path: '/admin/operations', icon: <Server size={14} />, category: 'Monitoring' },
     { id: 'audit', title: 'Audit Trail', subtitle: 'Immutable administrative security log', path: '/admin/audit-logs', icon: <ScrollText size={14} />, category: 'Monitoring' },
     { id: 'settings', title: 'Global Settings', subtitle: 'Platform switches & default limits', path: '/admin/settings', icon: <SlidersHorizontal size={14} />, category: 'Control' },
     { id: 'support', title: 'Support Access', subtitle: 'Time-limited ticket diagnostics', path: '/admin/support-access', icon: <ShieldCheck size={14} />, category: 'Control' },
@@ -73,7 +73,7 @@ export default function AdminHeader({
       category: 'Billing',
       time: '12m ago',
       isWarning: true,
-      path: '/admin/subscriptions',
+      path: '/admin/dashboard',
     },
     {
       id: 'n2',

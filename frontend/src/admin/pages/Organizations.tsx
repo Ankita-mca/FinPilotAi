@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useMemo } from 'react'
 import {
   Building2, Search, Filter, RefreshCw, Eye, ChevronLeft, ChevronRight,
-  Copy, Check, ShieldAlert, Sparkles, AlertTriangle, ShieldCheck, XCircle, Power
+  Copy, Check, ShieldAlert, Sparkles, AlertTriangle, ShieldCheck, XCircle, Power, Edit, AlertCircle
 } from 'lucide-react'
 import AdminStatCard from '../components/AdminStatCard'
 import StatusBadge from '../components/StatusBadge'
 import AdminButton from '../components/AdminButton'
 import AdminSelect from '../components/AdminSelect'
+import AdminModal from '../components/AdminModal'
 import AdminTableActionMenu from '../components/AdminTableActionMenu'
 import AdminConfirmDialog from '../components/AdminConfirmDialog'
 import { adminApi } from '../services/adminApi'
@@ -41,7 +42,55 @@ export default function Organizations({ onSelectOrg }: OrganizationsProps) {
 
   // Suspend/Reactivate Modal
   const [suspendTarget, setSuspendTarget] = useState<OrganizationRecord | null>(null)
+  const [isSuspending, setIsSuspending] = useState(false)
   const [actionNotice, setActionNotice] = useState<string | null>(null)
+
+  // Edit Organization Modal
+  const [editingOrg, setEditingOrg] = useState<OrganizationRecord | null>(null)
+  const [isSavingOrg, setIsSavingOrg] = useState(false)
+  const [editFormName, setEditFormName] = useState('')
+  const [editFormLegalName, setEditFormLegalName] = useState('')
+  const [editFormState, setEditFormState] = useState('')
+  const [editFormCurrency, setEditFormCurrency] = useState('INR')
+  const [editFormTimezone, setEditFormTimezone] = useState('Asia/Kolkata')
+  const [editError, setEditError] = useState<string | null>(null)
+
+  const handleOpenEdit = (org: OrganizationRecord) => {
+    setEditingOrg(org)
+    setEditFormName(org.name || '')
+    setEditFormLegalName(org.legalName || '')
+    setEditFormState(org.state || '')
+    setEditFormCurrency(org.currency || 'INR')
+    setEditFormTimezone(org.timezone || 'Asia/Kolkata')
+    setEditError(null)
+  }
+
+  const handleSaveOrg = async () => {
+    if (!editingOrg) return
+    if (!editFormName.trim()) {
+      setEditError('Organization name is required.')
+      return
+    }
+    setIsSavingOrg(true)
+    setEditError(null)
+    try {
+      await adminApi.updateOrganization(editingOrg.id, {
+        name: editFormName.trim(),
+        legal_name: editFormLegalName.trim(),
+        state: editFormState.trim(),
+        default_currency: editFormCurrency.trim(),
+        timezone: editFormTimezone.trim(),
+      })
+      await fetchData()
+      setActionNotice(`Organization "${editFormName.trim()}" updated successfully.`)
+      setEditingOrg(null)
+      setTimeout(() => setActionNotice(null), 5000)
+    } catch (err: any) {
+      setEditError(err?.message || 'Failed to update organization.')
+    } finally {
+      setIsSavingOrg(false)
+    }
+  }
 
   const fetchData = async () => {
     setLoading(true)
@@ -66,27 +115,25 @@ export default function Organizations({ onSelectOrg }: OrganizationsProps) {
     setTimeout(() => setCopiedId(null), 2000)
   }
 
-  const handleToggleSuspend = (reason?: string) => {
+  const handleToggleSuspend = async (reason?: string) => {
     if (!suspendTarget) return
     const isCurrentlySuspended = suspendTarget.status === 'suspended'
-    const newStatus: OrgStatus = isCurrentlySuspended ? 'active' : 'suspended'
+    const action = isCurrentlySuspended ? 'reactivate' : 'suspend'
 
-    setOrganizations((prev) =>
-      prev.map((o) => (o.id === suspendTarget.id ? { ...o, status: newStatus } : o))
-    )
-
-    // Update stats locally
-    setStats((prev) => ({
-      ...prev,
-      suspended: isCurrentlySuspended ? Math.max(0, prev.suspended - 1) : prev.suspended + 1,
-      active: isCurrentlySuspended ? prev.active + 1 : Math.max(0, prev.active - 1),
-    }))
-
-    setActionNotice(
-      `Organization "${suspendTarget.name}" has been ${isCurrentlySuspended ? 'reactivated' : 'suspended'}. Reason: "${reason || 'Operational adjustment'}". (Demo action)`
-    )
-    setSuspendTarget(null)
-    setTimeout(() => setActionNotice(null), 5000)
+    setIsSuspending(true)
+    try {
+      const res = await adminApi.suspendOrganization(suspendTarget.id, action, reason)
+      await fetchData()
+      setActionNotice(
+        `Organization "${suspendTarget.name}" has been ${isCurrentlySuspended ? 'reactivated' : 'suspended'}.${reason ? ` Reason: "${reason}".` : ''}`
+      )
+    } catch (err: any) {
+      setActionNotice(`Failed to ${action} organization: ${err?.message || 'Unexpected error'}`)
+    } finally {
+      setIsSuspending(false)
+      setSuspendTarget(null)
+      setTimeout(() => setActionNotice(null), 5000)
+    }
   }
 
   // Filtered & Searched data
@@ -368,6 +415,12 @@ export default function Organizations({ onSelectOrg }: OrganizationsProps) {
                           }}
                           secondaryActions={[
                             {
+                              id: 'edit-org',
+                              label: 'Edit Organization',
+                              icon: <Edit size={13} />,
+                              onClick: () => handleOpenEdit(org),
+                            },
+                            {
                               id: 'copy-id',
                               label: 'Copy UUID',
                               icon: <Copy size={13} />,
@@ -443,6 +496,7 @@ export default function Organizations({ onSelectOrg }: OrganizationsProps) {
       {suspendTarget && (
         <AdminConfirmDialog
           isOpen={true}
+          loading={isSuspending}
           onClose={() => setSuspendTarget(null)}
           onConfirm={handleToggleSuspend}
           title={suspendTarget.status === 'suspended' ? 'Reactivate Organization' : 'Suspend Organization'}
@@ -468,6 +522,97 @@ export default function Organizations({ onSelectOrg }: OrganizationsProps) {
               : undefined
           }
         />
+      )}
+
+      {/* Quick Edit Organization Modal */}
+      {editingOrg && (
+        <AdminModal
+          isOpen={true}
+          onClose={() => setEditingOrg(null)}
+          title={`Edit Organization — ${editingOrg.name}`}
+          subtitle="Update company name, legal entity, and regional currency settings."
+          confirmLabel="Save Changes"
+          onConfirm={handleSaveOrg}
+          loading={isSavingOrg}
+          maxWidth="560px"
+        >
+          <div className="admin-modal-form">
+            {editError && (
+              <div className="admin-alert admin-alert-danger" style={{ marginBottom: '1rem' }}>
+                <AlertCircle size={15} />
+                <span>{editError}</span>
+              </div>
+            )}
+
+            <div className="admin-form-group" style={{ marginBottom: '0.75rem' }}>
+              <label className="admin-form-label">
+                Organization Display Name <span style={{ color: '#ef4444' }}>*</span>
+              </label>
+              <input
+                type="text"
+                value={editFormName}
+                onChange={(e) => setEditFormName(e.target.value)}
+                className="admin-form-input"
+                placeholder="e.g. Acme Industries Pvt Ltd"
+              />
+            </div>
+
+            <div className="admin-form-group" style={{ marginBottom: '0.75rem' }}>
+              <label className="admin-form-label">Legal Registered Name</label>
+              <input
+                type="text"
+                value={editFormLegalName}
+                onChange={(e) => setEditFormLegalName(e.target.value)}
+                className="admin-form-input"
+                placeholder="e.g. Acme Industries Private Limited"
+              />
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem', marginBottom: '0.75rem' }}>
+              <div className="admin-form-group">
+                <label className="admin-form-label">Default Currency</label>
+                <select
+                  value={editFormCurrency}
+                  onChange={(e) => setEditFormCurrency(e.target.value)}
+                  className="admin-form-input"
+                >
+                  <option value="INR">INR (₹)</option>
+                  <option value="USD">USD ($)</option>
+                  <option value="EUR">EUR (€)</option>
+                  <option value="GBP">GBP (£)</option>
+                  <option value="AED">AED (د.إ)</option>
+                </select>
+              </div>
+
+              <div className="admin-form-group">
+                <label className="admin-form-label">Place of Supply (GST)</label>
+                <input
+                  type="text"
+                  value={editFormState}
+                  onChange={(e) => setEditFormState(e.target.value)}
+                  className="admin-form-input"
+                  placeholder="e.g. 27"
+                />
+              </div>
+            </div>
+
+            <div className="admin-form-group">
+              <label className="admin-form-label">Timezone</label>
+              <select
+                value={editFormTimezone}
+                onChange={(e) => setEditFormTimezone(e.target.value)}
+                className="admin-form-input"
+              >
+                <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
+                <option value="UTC">UTC</option>
+                <option value="America/New_York">America/New_York (EST)</option>
+                <option value="Europe/London">Europe/London (GMT)</option>
+                <option value="Asia/Dubai">Asia/Dubai (GST)</option>
+                <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
+              </select>
+            </div>
+          </div>
+        </AdminModal>
       )}
     </div>
   )
